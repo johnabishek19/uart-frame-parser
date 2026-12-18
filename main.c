@@ -1,15 +1,33 @@
 #include <stdio.h>
-#include <stdint.h>
-uint8_t crc8_update(uint8_t crc, uint8_t data);
+#include "uart_parser.h"
+
+static void feed_all(parser_t *p, const uint8_t *buf, int n, const char *name) {
+    for (int i = 0; i < n; i++) {
+        parse_result_t r = parser_feed(p, buf[i]);
+        if (r == PARSE_OK)
+            printf("[%s] OK  cmd=0x%02X len=%u\n", name, p->cmd, p->len);
+        else if (r == PARSE_CRC_ERR)
+            printf("[%s] CRC error\n", name);
+        else if (r == PARSE_LEN_ERR)
+            printf("[%s] Length error\n", name);
+    }
+}
 
 int main(void) {
-    uint8_t crc = 0;
-    crc = crc8_update(crc, 0x01);
-    printf("CRC of 0x01 = 0x%02X\n", crc);
+    parser_t p;
+    parser_init(&p);
 
-    uint8_t data[] = {0x02, 0x10, 0x05, 0x06};
-    crc = 0;
-    for (int i = 0; i < 4; i++) crc = crc8_update(crc, data[i]);
-    printf("CRC of frame body = 0x%02X\n", crc);
+    uint8_t good[]    = {0xAA, 0x02, 0x10, 0x05, 0x06, 0xDD};
+    uint8_t badcrc[]  = {0xAA, 0x02, 0x10, 0x05, 0x06, 0xDE};
+    uint8_t noise[]   = {0x00, 0x55, 0xFF, 0x13};
+    uint8_t badlen[]  = {0xAA, 0xFF, 0x01};
+
+    feed_all(&p, good,   6, "valid");
+    feed_all(&p, badcrc, 6, "bad crc");
+    feed_all(&p, noise,  4, "noise");
+    feed_all(&p, good,   6, "after noise");
+    feed_all(&p, good,   3, "split-a");
+    feed_all(&p, good + 3, 3, "split-b");
+    feed_all(&p, badlen, 3, "bad len");
     return 0;
 }
